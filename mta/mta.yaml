@@ -1,0 +1,158 @@
+_schema-version: "3.2"
+ID: capDemo
+version: 0.0.1
+modules:
+- name: cap_demo
+  type: java
+  path: customCap
+  properties:
+    SPRING_PROFILES_ACTIVE: cloud
+  requires:
+  - name: xs-security
+  - name: sample-destination-service
+  - name: useDemoShared
+    properties:
+      JBP_CONFIG_RESOURCE_CONFIGURATION: '[tomcat/webapps/ROOT/META-INF/context.xml:
+        {"service_name_for_DefaultDB" : "~{hdi-container-name}"}]'
+  provides:
+  - name: cap-demo
+    properties:
+      srv-url: ${default-url}
+  parameters:
+    buildpack: java_buildpack
+  build-parameters:
+    build-result: srv/target/*-exec.[wj]ar
+    builder: custom
+    commands:
+    - mvn clean package
+# - name: sample-app-router
+#   type: nodejs
+#   path: customCap/approuter
+#   requires:
+#   - name: sample_html5_repo_runtime
+#   - name: xs-security
+#   - name: sample-destination-service
+#   - name: cap-demo
+#     group: destinations
+#     properties:
+#       forwardAuthToken: true
+#       name: cap-demo
+#       url: ~{srv-url}
+#   parameters:
+#     disk-quota: 256M
+#     memory: 256M
+- name: sample-app-content
+  type: com.sap.application.content
+  path: customCap
+  requires:
+  # - name: sample-repo-host
+  #   parameters:
+  #     content-target: true
+  - name: sample-destination-service
+    parameters:
+      content-target: true
+  - name: sample-repo-host
+    parameters:
+      service-key:
+        name: sample-repo-host-key
+  - name: xs-security
+    parameters:
+      service-key:
+        name: xs-security-key
+  parameters:
+    content:
+      instance:
+        destinations:
+          - Name: Dest_html5-repo-host
+            ServiceInstanceName: sample-repo-host
+            ServiceKeyName: sample-repo-host-key
+            sap.cloud.service: capDemo.app
+          - Authentication: OAuth2UserTokenExchange
+            Name: cap-xs-security
+            ServiceInstanceName: xs-security
+            ServiceKeyName: xs-security-key
+            sap.cloud.service: capDemo.app
+        existing_destinations_policy: update
+  build-parameters:
+    no-source: true
+  # build-parameters:
+  #   build-result: resources
+  #   requires:
+  #   - artifacts:
+  #     - project2.zip
+  #     name: project2
+  #     target-path: resources/
+- name: ui_deployer
+  type: com.sap.html5.application-content
+  path: customCap/ui_deployer
+  requires:
+    - name: sample-repo-host
+  build-parameters:
+    requires:
+      - artifacts:  
+        - project2.zip
+        name: project2
+        # artifacts:
+        #   - './*'
+        target-path: resources/
+- name: project2
+  type: html5
+  path: customCap/app/project2
+  build-parameters:
+    build-result: dist
+    builder: custom
+    commands:
+    - npm install
+    - npm run build:cf
+    supported-platforms: []
+resources:
+- name: useDemoShared
+  type: org.cloudfoundry.existing-service
+  parameters:
+    service: hana-cloud
+    service-name: hdb
+    service-plan: hana-free
+  properties:
+    hdi-container-name: ${service-name}
+- name: sample-repo-host
+  type: org.cloudfoundry.managed-service
+  parameters:
+    service: html5-apps-repo
+    service-plan: app-host
+- name: sample_html5_repo_runtime
+  type: org.cloudfoundry.managed-service
+  parameters:
+    service: html5-apps-repo
+    service-plan: app-runtime
+- name: xs-security
+  type: org.cloudfoundry.managed-service
+  parameters:
+    path: customCap/xs-security.json
+    service: xsuaa
+    service-plan: application
+- name: sample-destination-service
+  type: org.cloudfoundry.managed-service
+  requires:
+    - name: cap-demo
+  parameters:
+    config:
+      HTML5Runtime_enabled: true
+      version: 1.0.0
+      init_data:
+        subaccount:
+          destinations:
+          - Name: cap_project
+            Type: HTTP
+            URL: ~{cap-demo/srv-url}
+            ProxyType: Internet
+            Authentication: Internet
+            HTML5.DynamicDestination : true
+            WebIDEEnabled : true
+            WebIDEUsage : odata_gen
+            forwardAuthToken: true
+          existing_destinations_policy: ignore
+    service: destination
+    service-name: sample-destination-service
+    service-plan: lite
+parameters:
+  deploy_mode: html5-repo
