@@ -6,6 +6,7 @@
   },
   "dependencies": {},
   "sapux": [
-    "app/project1"
+    "app/project1",
+    "app/project2"
   ]
 }

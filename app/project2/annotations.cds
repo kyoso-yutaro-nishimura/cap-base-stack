@@ -1,0 +1,1 @@
+using capDemoService as service from '../../srv/service';
